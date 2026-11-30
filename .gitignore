@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+venv/
+.venv/
+__pycache__/
+
+# Next.js build files
+.next/
+out/
+
+# Environment variables (API keys/secrets)
+.env
+.env.local
