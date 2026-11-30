@@ -1,11 +1,16 @@
 """Application configuration loaded from environment variables via pydantic-settings."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_SQLITE_PATH = (BACKEND_DIR / "sentinelx.db").as_posix()
+DEFAULT_SQLITE_PATH = (
+    "/tmp/sentinelx.db"
+    if os.environ.get("VERCEL")
+    else (BACKEND_DIR / "sentinelx.db").as_posix()
+)
 
 
 class Settings(BaseSettings):

@@ -85,7 +85,10 @@ function buildUrl(
   params?: Record<string, string | number | boolean | undefined | null>
 ): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = new URL(`${API_BASE_URL}${normalizedPath}`);
+  const base =
+    API_BASE_URL ||
+    (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
+  const url = new URL(`${API_BASE_URL}${normalizedPath}`, base);
   if (params) {
     for (const [key, val] of Object.entries(params)) {
       if (val !== undefined && val !== null && val !== '') {
@@ -93,7 +96,7 @@ function buildUrl(
       }
     }
   }
-  return url.toString();
+  return API_BASE_URL ? url.toString() : `${url.pathname}${url.search}`;
 }
 
 function extractErrorMessage(payload: unknown, fallbackStatus: number): string {

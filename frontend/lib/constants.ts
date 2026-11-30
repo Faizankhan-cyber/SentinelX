@@ -1,7 +1,8 @@
 import type { IncidentStatus, Severity } from '@/lib/types';
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:8000';
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') ||
+  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8000');
 
 export const TOKEN_STORAGE_KEY = 'sentinelx_token';
 export const USER_STORAGE_KEY = 'sentinelx_user';
