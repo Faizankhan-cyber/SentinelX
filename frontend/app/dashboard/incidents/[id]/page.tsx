@@ -34,6 +34,7 @@ export default function IncidentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [containingAction, setContainingAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -107,6 +108,34 @@ export default function IncidentDetailPage() {
       });
     } finally {
       setUpdatingStatus(false);
+    }
+  }
+
+  async function handleContain(
+    action: 'revoke_sessions' | 'enforce_mfa' | 'block_ip' | 'disable_account'
+  ) {
+    if (!incident || !canModifyStatus || containingAction) return;
+    setContainingAction(action);
+    setStatusMessage(null);
+    try {
+      const res = await sentinelApi.containIncident(incident.id, action);
+      setIncident((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: prev.status === 'open' ? 'investigating' : prev.status,
+              updated_at: res.updated_at || prev.updated_at,
+            }
+          : prev
+      );
+      setStatusMessage({ type: 'success', text: res.detail });
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof ApiError ? err.detail : 'Unable to execute containment action.',
+      });
+    } finally {
+      setContainingAction(null);
     }
   }
 
@@ -235,6 +264,48 @@ export default function IncidentDetailPage() {
               ) : null}
             </div>
           </div>
+
+          {canModifyStatus ? (
+            <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="mono muted text-[10px] tracking-[0.08em] uppercase">
+                SOAR Containment Actions
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['revoke_sessions', 'Revoke Sessions'],
+                    ['enforce_mfa', 'Enforce MFA'],
+                    ['block_ip', 'Block Source IP'],
+                    ['disable_account', 'Disable Account'],
+                  ] as const
+                ).map(([actionKey, label]) => (
+                  <button
+                    key={actionKey}
+                    type="button"
+                    disabled={containingAction !== null}
+                    onClick={() => handleContain(actionKey)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[11px] font-medium transition-colors disabled:opacity-50"
+                    style={{
+                      backgroundColor:
+                        actionKey === 'disable_account'
+                          ? 'rgba(255, 97, 112, 0.1)'
+                          : '#141a23',
+                      border:
+                        actionKey === 'disable_account'
+                          ? '1px solid rgba(255, 97, 112, 0.28)'
+                          : '1px solid var(--line)',
+                      color: actionKey === 'disable_account' ? '#ff8a95' : 'var(--text)',
+                    }}
+                  >
+                    {containingAction === actionKey ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : null}
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {statusMessage ? (
             <div

@@ -1,14 +1,16 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, RefreshCw, Zap } from 'lucide-react';
 import { ErrorState } from '@/components/error-state';
 import { EventTable } from '@/components/event-table';
 import { TableSkeleton } from '@/components/loading-skeleton';
 import { PageHeader } from '@/components/page-header';
 import { SearchInput } from '@/components/search-input';
 import { ApiError, sentinelApi } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { EVENT_OUTCOMES, EVENT_SOURCES } from '@/lib/constants';
 import type { SecurityEvent } from '@/lib/types';
 import { exportToJson } from '@/lib/utils';
@@ -16,11 +18,21 @@ import { exportToJson } from '@/lib/utils';
 function ActivityContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
+  const { user } = useAuth();
+  const canSimulate = user?.role === 'admin' || user?.role === 'analyst';
 
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [simScenario, setSimScenario] = useState<
+    'brute_force' | 'suspicious_login' | 'privilege_escalation' | 'data_exfiltration'
+  >('brute_force');
+  const [simulating, setSimulating] = useState(false);
+  const [simNotice, setSimNotice] = useState<{
+    detail: string;
+    incidentIds: string[];
+  } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [outcomeFilter, setOutcomeFilter] = useState<string>('All');
@@ -44,6 +56,7 @@ function ActivityContent() {
         q: searchQuery.trim() || undefined,
         outcome: outcomeFilter !== 'All' ? outcomeFilter : undefined,
         source: sourceFilter !== 'All' ? sourceFilter : undefined,
+        limit: 100,
       });
       setEvents(res.items);
       setTotalCount(res.total);
@@ -102,6 +115,22 @@ function ActivityContent() {
     setPage(1);
   }
 
+  async function handleSimulateAttack() {
+    if (!canSimulate || simulating) return;
+    setSimulating(true);
+    setSimNotice(null);
+    try {
+      const res = await sentinelApi.simulateAttack({ scenario: simScenario });
+      setSimNotice({ detail: res.detail, incidentIds: res.incident_ids });
+      setPage(1);
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Unable to simulate attack telemetry.');
+    } finally {
+      setSimulating(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -109,6 +138,40 @@ function ActivityContent() {
         subtitle="Full telemetry stream across Microsoft Entra ID, Azure Activity, and Microsoft 365."
         actions={
           <>
+            {canSimulate ? (
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Attack simulation scenario"
+                  value={simScenario}
+                  onChange={(e) => setSimScenario(e.target.value as typeof simScenario)}
+                  className="h-8.5 rounded-md px-2.5 text-[11px] font-medium outline-none"
+                  style={{
+                    backgroundColor: '#121820',
+                    border: '1px solid var(--line)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  <option value="brute_force">Brute Force (T1110)</option>
+                  <option value="suspicious_login">Suspicious Login (T1078)</option>
+                  <option value="privilege_escalation">Privilege Escalation (T1098)</option>
+                  <option value="data_exfiltration">Data Exfiltration (T1530)</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSimulateAttack}
+                  disabled={simulating}
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'rgba(182, 243, 107, 0.14)',
+                    border: '1px solid rgba(182, 243, 107, 0.35)',
+                    color: 'var(--lime)',
+                  }}
+                >
+                  <Zap size={13} />
+                  <span>{simulating ? 'Simulating…' : 'Simulate Attack'}</span>
+                </button>
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={loadEvents}
@@ -142,6 +205,28 @@ function ActivityContent() {
       />
 
       {/* Filter Bar */}
+      {simNotice ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-[12px]"
+          style={{
+            backgroundColor: 'rgba(182, 243, 107, 0.09)',
+            border: '1px solid rgba(182, 243, 107, 0.28)',
+            color: 'var(--lime)',
+          }}
+        >
+          <span>{simNotice.detail}</span>
+          {simNotice.incidentIds.length > 0 ? (
+            <Link
+              href={`/dashboard/incidents/${encodeURIComponent(simNotice.incidentIds[0])}`}
+              className="mono font-semibold underline"
+              style={{ color: 'var(--lime)' }}
+            >
+              Inspect {simNotice.incidentIds[0]} →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <div className="panel flex flex-col gap-3 p-3.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="w-full lg:max-w-sm">
           <SearchInput

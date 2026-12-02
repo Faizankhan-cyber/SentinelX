@@ -213,3 +213,44 @@ def test_identity_audit_and_assets_endpoints(
     kv_assets = client.get("/api/v1/assets?resource_type=Key%20Vault", headers=viewer_headers)
     assert kv_assets.status_code == 200
     assert kv_assets.json()["total"] == 2
+
+
+def test_attack_simulation_and_containment(
+    client: TestClient,
+    viewer_headers: dict[str, str],
+    analyst_headers: dict[str, str],
+):
+    # Viewer cannot simulate attacks
+    forbidden = client.post(
+        "/api/v1/events/simulate",
+        headers=viewer_headers,
+        json={"scenario": "brute_force"},
+    )
+    assert forbidden.status_code == 403
+
+    # Analyst simulates a brute force attack and triggers an incident
+    sim_res = client.post(
+        "/api/v1/events/simulate",
+        headers=analyst_headers,
+        json={"scenario": "brute_force", "target_user": "alex.morgan@northstar.io"},
+    )
+    assert sim_res.status_code == 201
+    sim_data = sim_res.json()
+    assert sim_data["events_created"] == 5
+    assert sim_data["incidents_created"] >= 1
+    inc_id = sim_data["incident_ids"][0]
+
+    # Analyst executes SOAR containment on the triggered incident
+    contain_res = client.post(
+        f"/api/v1/incidents/{inc_id}/contain",
+        headers=analyst_headers,
+        json={"action": "enforce_mfa"},
+    )
+    assert contain_res.status_code == 200
+    assert contain_res.json()["action"] == "enforce_mfa"
+
+    # Verify audit trail recorded containment
+    audit_res = client.get(f"/api/v1/audit?q={inc_id}", headers=analyst_headers)
+    assert audit_res.status_code == 200
+    actions = {row["action"] for row in audit_res.json()["items"]}
+    assert "incident.containment.enforce_mfa" in actions

@@ -288,3 +288,52 @@ class OverviewResponse(BaseModel):
     high_risk_identities: int
     coverage: float
     total_assets: int
+
+
+SimulateScenario = Literal[
+    "brute_force",
+    "suspicious_login",
+    "privilege_escalation",
+    "data_exfiltration",
+]
+
+
+class SimulateAttackRequest(BaseModel):
+    """Payload to trigger a synthetic attack telemetry simulation."""
+
+    scenario: SimulateScenario = "brute_force"
+    target_user: str | None = Field(default=None, max_length=320)
+
+
+class SimulateAttackResponse(BaseModel):
+    """Summary of simulated telemetry events and triggered incidents."""
+
+    scenario: SimulateScenario
+    events_created: int
+    incidents_created: int
+    incident_ids: list[str]
+    detail: str
+
+
+ContainActionType = Literal[
+    "revoke_sessions",
+    "enforce_mfa",
+    "block_ip",
+    "disable_account",
+]
+
+
+class ContainIncidentRequest(BaseModel):
+    """Payload to execute a SOAR containment action on an incident."""
+
+    action: ContainActionType
+
+
+class ContainIncidentResponse(BaseModel):
+    """Result of executing a containment action."""
+
+    incident_id: str
+    action: ContainActionType
+    target_user: str | None = None
+    detail: str
+    updated_at: datetime

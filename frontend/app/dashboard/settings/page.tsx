@@ -86,7 +86,11 @@ export default function SettingsPage() {
               ['Signed in as', user?.full_name || '—'],
               ['Email', user?.email || '—'],
               ['Assigned role', formatRoleLabel(user?.role)],
-              ['API endpoint', API_BASE_URL],
+              [
+                'API endpoint',
+                API_BASE_URL ||
+                  (typeof window !== 'undefined' ? `${window.location.origin}/api/v1` : '/api/v1'),
+              ],
             ].map(([label, val]) => (
               <div key={label} className="flex items-center justify-between py-2.5 text-[12px]" style={{ borderColor: 'var(--line)' }}>
                 <dt className="muted">{label}</dt>

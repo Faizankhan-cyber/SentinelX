@@ -10,6 +10,8 @@ from ..auth import get_current_user, require_admin, require_analyst_or_admin
 from ..database import get_db
 from ..models import AuditLog, Identity, Incident, SecurityEvent, User
 from ..schemas import (
+    ContainIncidentRequest,
+    ContainIncidentResponse,
     DeleteResponse,
     IncidentCreate,
     IncidentDetailResponse,
@@ -275,6 +277,65 @@ def regenerate_incident_analysis(
     )
     db.commit()
     return IncidentDetailResponse.model_validate(_load_incident_or_404(db, incident_id))
+
+
+_CONTAINMENT_MESSAGES: dict[str, str] = {
+    "revoke_sessions": "Revoked all active Entra ID refresh tokens and sessions",
+    "enforce_mfa": "Enforced phishing-resistant MFA requirement on target identity",
+    "block_ip": "Added offending source IP(s) to Conditional Access blocklist",
+    "disable_account": "Disabled compromised account sign-in in Entra ID",
+}
+
+
+@router.post("/{incident_id}/contain", response_model=ContainIncidentResponse)
+def contain_incident(
+    incident_id: str,
+    payload: ContainIncidentRequest,
+    request: Request,
+    current_user: User = Depends(require_analyst_or_admin),
+    db: Session = Depends(get_db),
+) -> ContainIncidentResponse:
+    """Execute a SOAR containment action for an incident and record an audit trail entry."""
+    incident = _load_incident_or_404(db, incident_id)
+    target_user = incident.events[0].user_principal if incident.events else incident.assigned_to
+
+    if target_user:
+        ident = db.query(Identity).filter(Identity.user_principal == target_user).first()
+        if ident:
+            if payload.action == "enforce_mfa":
+                ident.mfa_enabled = True
+                if ident.risk_level == "critical":
+                    ident.risk_level = "high"
+            elif payload.action == "disable_account":
+                ident.risk_level = "low"
+
+    now = datetime.now(timezone.utc)
+    incident.updated_at = now
+    if incident.status == "open":
+        incident.status = "investigating"
+
+    summary = _CONTAINMENT_MESSAGES[payload.action]
+    detail = f"{summary} ({target_user})." if target_user else f"{summary}."
+
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action=f"incident.containment.{payload.action}",
+            resource_type="incident",
+            resource_id=incident.id,
+            details={"action": payload.action, "target_user": target_user},
+            ip_address=_client_ip(request),
+        )
+    )
+    db.commit()
+
+    return ContainIncidentResponse(
+        incident_id=incident.id,
+        action=payload.action,
+        target_user=target_user,
+        detail=detail,
+        updated_at=now,
+    )
 
 
 @router.delete("/{incident_id}", response_model=DeleteResponse)

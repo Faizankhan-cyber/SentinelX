@@ -413,16 +413,8 @@ export const sentinelApi = {
   },
 
   async getIdentities(): Promise<Identity[]> {
-    try {
-      const raw = await api.get<unknown>('/api/v1/identities');
-      return extractArray(raw, ['items', 'identities', 'data']).map(normalizeIdentity);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        const raw = await api.get<unknown>('/api/v1/identity');
-        return extractArray(raw, ['items', 'identities', 'data']).map(normalizeIdentity);
-      }
-      throw err;
-    }
+    const raw = await api.get<unknown>('/api/v1/identity');
+    return extractArray(raw, ['items', 'identities', 'data']).map(normalizeIdentity);
   },
 
   async getAssets(): Promise<CloudAsset[]> {
@@ -448,5 +440,31 @@ export const sentinelApi = {
         ? Number((raw as RawRecord).total ?? items.length)
         : items.length;
     return { items, total };
+  },
+
+  async simulateAttack(payload: {
+    scenario: 'brute_force' | 'suspicious_login' | 'privilege_escalation' | 'data_exfiltration';
+    target_user?: string;
+  }): Promise<{
+    scenario: string;
+    events_created: number;
+    incidents_created: number;
+    incident_ids: string[];
+    detail: string;
+  }> {
+    return api.post('/api/v1/events/simulate', payload);
+  },
+
+  async containIncident(
+    incidentId: string,
+    action: 'revoke_sessions' | 'enforce_mfa' | 'block_ip' | 'disable_account'
+  ): Promise<{
+    incident_id: string;
+    action: string;
+    target_user?: string | null;
+    detail: string;
+    updated_at: string;
+  }> {
+    return api.post(`/api/v1/incidents/${encodeURIComponent(incidentId)}/contain`, { action });
   },
 };

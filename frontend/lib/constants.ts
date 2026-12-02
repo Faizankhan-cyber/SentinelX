@@ -100,13 +100,13 @@ export const DEV_CREDENTIALS = [
   {
     label: 'Admin',
     email: 'admin@sentinelx.io',
-    password: 'Password123!',
+    password: 'admin123',
     role: 'admin' as const,
   },
   {
     label: 'Analyst',
     email: 'analyst@sentinelx.io',
-    password: 'Password123!',
+    password: 'analyst123',
     role: 'analyst' as const,
   },
 ];
